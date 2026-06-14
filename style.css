@@ -1,0 +1,769 @@
+/* Mirosa Customizer Style System */
+
+:root {
+  --bg-gradient: radial-gradient(circle at center, #fcfcfc 0%, #ececec 100%);
+  --text-primary: #777777;
+  --text-secondary: #909090;
+  --text-muted: #aaaaaa;
+  
+  /* Brand accents */
+  --accent-gold: #888888;
+  --accent-gold-glow: rgba(136, 136, 136, 0.15);
+  --accent-dark: #777777;
+  
+  /* Interactive element borders & backgrounds */
+  --glass-bg: rgba(255, 255, 255, 0.75);
+  --glass-border: rgba(255, 255, 255, 0.6);
+  --glass-stroke: rgba(0, 0, 0, 0.06);
+  
+  /* Shadows */
+  --shadow-premium: 
+    0 4px 24px rgba(0, 0, 0, 0.03), 
+    0 1px 8px rgba(0, 0, 0, 0.015),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --shadow-button-hover: 
+    0 6px 20px rgba(0, 0, 0, 0.04), 
+    0 2px 8px rgba(0, 0, 0, 0.02);
+  
+  /* System UI */
+  --font-serif: 'Cormorant Condensed', 'Cormorant Garamond', serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body, html {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-gradient);
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  user-select: none;
+}
+
+/* Base Canvas for physical interactions & necklace slots */
+#app-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  display: block;
+}
+
+#brand-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: #ffffff;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 1.0s cubic-bezier(0.25, 1, 0.5, 1),
+              visibility 1.0s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+#brand-logo-img {
+  max-width: min(85vw, 720px);
+  max-height: 80vh;
+  height: auto;
+  width: auto;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  transform: scale(2.2);
+  transform-origin: center;
+}
+
+/* Header Brand container (fades in on customizing) */
+#header-brand-container {
+  position: absolute;
+  top: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 1.2s cubic-bezier(0.25, 1, 0.5, 1),
+              visibility 1.2s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+#header-brand-container.visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+#header-logo {
+  font-family: var(--font-sans);
+  font-size: 1.6rem; /* Sized down from 2.2rem */
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: #444444;    /* Premium charcoal grey matching MAIN.jpg */
+  text-transform: uppercase;
+}
+
+#header-subtitle {
+  font-family: var(--font-sans);
+  font-size: 0.75rem; /* Sized down from 0.9rem */
+  font-weight: 400;
+  letter-spacing: 0.15em;
+  color: #444444;    /* Premium charcoal grey matching MAIN.jpg */
+  margin-top: 0.35rem;
+}
+
+/* Sleek Left Menu Panel */
+#left-menu-panel {
+  position: absolute;
+  top: 50%;
+  left: 10.0rem;
+  transform: translateY(-50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.8rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: left 0.5s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.5s ease;
+}
+
+#left-menu-panel.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Slide leftwards when webcam try-on is active to balance overall layout */
+body.camera-active #left-menu-panel {
+  left: 4.5rem;
+}
+body.camera-active #webcam-container {
+  left: 10.0rem;
+}
+
+/* Hide left menu buttons initially to allow GSAP staggered entry */
+#left-menu-panel .menu-btn {
+  opacity: 0;
+  transform: translateY(-20px);
+}
+
+.menu-item.no-click {
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-premium);
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 68px;
+}
+
+.menu-label {
+  font-family: var(--font-sans);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.menu-count-wrapper {
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+#current-count {
+  font-weight: 600;
+}
+
+.counter-divider {
+  opacity: 0.5;
+}
+
+.total-count {
+  opacity: 0.75;
+}
+
+.menu-btn {
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-premium);
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  outline: none;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.menu-btn i {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.2px;
+  color: var(--text-secondary);
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.menu-btn:hover {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-button-hover);
+  transform: scale(1.05);
+}
+
+.menu-btn:hover i {
+  color: #111111;
+}
+
+.menu-btn:active {
+  transform: scale(0.95);
+}
+
+.menu-btn.active {
+  background: #333333;
+  border-color: #333333;
+  color: #ffffff;
+}
+
+.menu-btn.active i {
+  color: #ffffff;
+  stroke-width: 2.6px;
+}
+
+/* Fullscreen completion overlay */
+#completion-overlay {
+  position: fixed; /* Use fixed positioning to force layout relative to viewport */
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9999; /* Absolute highest hierarchy to prevent canvas overlays */
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end; /* Align elements to the bottom of the viewport */
+  justify-content: center;
+  padding-bottom: 75px; /* Sit comfortably below the customized necklace */
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+#completion-overlay.active {
+  opacity: 1;
+  pointer-events: auto; /* Enable clicks on buttons once completion is visible */
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.0) 0%, rgba(255, 255, 255, 0.1) 100%);
+  animation: glow-pulse 3s infinite alternate ease-in-out;
+}
+
+.completion-message {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.finished-title {
+  font-family: var(--font-sans);
+  font-size: 3.2rem; /* Increased size to 3.2rem for visibility */
+  font-weight: 800;  /* Bold for premium clarity */
+  letter-spacing: 0.08em;
+  color: #444444;    /* Premium brand charcoal grey matching MAIN.jpg */
+  text-transform: uppercase;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+}
+
+.finished-title span {
+  display: inline-block;
+  opacity: 0;        /* Hide initially to allow GSAP stagger */
+  transform: translateY(30px);
+}
+
+.finished-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 1.6rem;
+  margin-top: 0.4rem;
+}
+
+.finished-btn {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-premium);
+  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  outline: none;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;        /* Hide initially to allow GSAP stagger */
+}
+
+.finished-btn i {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2.2px;
+  color: var(--text-secondary);
+  transition: all 0.3s ease;
+}
+
+.finished-btn:hover {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(0, 0, 0, 0.15);
+  box-shadow: 0 6px 20px rgba(136, 136, 136, 0.15);
+  transform: scale(1.08);
+}
+
+.finished-btn:hover i {
+  color: #111111;
+}
+
+.finished-btn:active {
+  transform: scale(0.95);
+}
+
+/* Transitions to hide layout components on completion */
+#brand-container.completed-hide {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translate(-50%, -70%) !important; /* animate higher and out */
+  transition: opacity 1.2s cubic-bezier(0.25, 1, 0.5, 1), transform 1.2s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+#left-menu-panel.completed-hide {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(-50%) translateX(-30px) !important; /* slide left and out */
+  transition: opacity 1.2s cubic-bezier(0.25, 1, 0.5, 1), transform 1.2s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+@keyframes glow-pulse {
+  0% { box-shadow: inset 0 0 100px rgba(197, 168, 128, 0.0); }
+  100% { box-shadow: inset 0 0 150px rgba(197, 168, 128, 0.15); }
+}
+
+/* Utility classes */
+.hidden {
+  display: none !important;
+}
+
+.unselectable {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+/* Fade out and hide utility */
+.fade-out {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+#webcam-container {
+  position: fixed;
+  left: 15.5rem;
+  top: 50%;
+  transform: translateY(-50%) scaleX(-1);
+  width: 360px;
+  height: auto;
+  aspect-ratio: 4 / 3; /* Fallback aspect ratio */
+  border-radius: 12px;
+  border: none;
+  box-shadow: none;
+  overflow: hidden;
+  z-index: 15;
+  background: #202022;
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.5s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+#webcam-container.visible {
+  opacity: 0.9;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-premium);
+  pointer-events: auto;
+}
+#webcam-container video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #121214;
+}
+
+/* Active camera toggle button style */
+.icon-only-btn.active {
+  background: #333333;
+  border-color: #333333;
+  color: #ffffff;
+}
+
+.icon-only-btn.active:hover {
+  background: #111111;
+  color: #ffffff;
+}
+
+/* --- Rotation Chevron Buttons --- */
+.arrow-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  transition: transform 0.2s ease, color 0.2s ease;
+  outline: none;
+}
+
+.arrow-btn:hover {
+  color: #000000;
+  transform: scale(1.3);
+}
+
+.arrow-btn i {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.6px;
+}
+
+/* Align counter items centrally when chevron buttons are added */
+.counter-numbers {
+  align-items: center !important;
+  gap: 0.35rem;
+}
+
+/* Try On Button inside Completion Overlay */
+.tryon-complete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.3rem;
+  margin-top: 0.8rem;
+  background: #c5a880; /* Elegant gold accent */
+  color: #ffffff;
+  border: none;
+  border-radius: 24px;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  box-shadow: 0 4px 15px rgba(197, 168, 128, 0.35);
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  outline: none;
+  align-self: center;
+}
+
+.tryon-complete-btn:hover {
+  background: #b59870;
+  transform: translateY(-1.5px);
+  box-shadow: 0 6px 20px rgba(197, 168, 128, 0.45);
+}
+
+.tryon-complete-btn i {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.2px;
+}
+
+/* Inner Webcam Canvas & Control Overlay */
+#webcam-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.webcam-controls {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%) scaleX(-1); /* Counteract parent mirror */
+  display: flex;
+  gap: 8px;
+  z-index: 5;
+}
+
+.webcam-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  outline: none;
+}
+
+.webcam-btn:hover {
+  background: rgba(255, 255, 255, 0.95);
+  color: #000000;
+  border-color: rgba(255, 255, 255, 0.95);
+}
+
+.webcam-btn i {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.2px;
+}
+
+/* Fullscreen Expanded Webcam Container */
+#webcam-container.expanded {
+  position: fixed;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) scaleX(-1) !important;
+  width: 60vw !important;
+  height: auto !important;
+  max-width: 800px !important;
+  max-height: 80vh !important;
+  border-radius: 20px;
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.4);
+  background: #121214;
+  z-index: 1000; /* overlay all controls */
+  opacity: 1;
+  pointer-events: auto;
+  margin: 0 !important;
+  transition: all 0.5s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+#webcam-container.expanded video,
+#webcam-container.expanded #webcam-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+#webcam-container.expanded .webcam-controls {
+  bottom: 16px;
+  gap: 16px;
+}
+
+#webcam-container.expanded .webcam-btn {
+  width: 44px;
+  height: 44px;
+  border-width: 1.5px;
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+#webcam-container.expanded .webcam-btn i {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2px;
+}
+
+/* Real-time Try-on Adjustments Panel Styling */
+#webcam-adjust-panel {
+  position: absolute;
+  bottom: 42px;
+  left: 50%;
+  transform: translateX(-50%) scaleX(-1); /* Counteract parent mirror */
+  width: 82%;
+  background: rgba(18, 18, 20, 0.85);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 10;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  pointer-events: none;
+}
+
+#webcam-adjust-panel.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Adjust when expanded */
+#webcam-container.expanded #webcam-adjust-panel {
+  width: 280px;
+  bottom: 72px; /* Adjusted to fit the floating PIP overlay window */
+  padding: 14px 18px;
+  gap: 12px;
+  border-radius: 16px;
+}
+
+.adjust-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adjust-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+#webcam-container.expanded .adjust-label {
+  font-size: 0.72rem;
+}
+
+.adjust-label i {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2px;
+  opacity: 0.75;
+}
+
+#webcam-container.expanded .adjust-label i {
+  width: 13px;
+  height: 13px;
+}
+
+/* Styled Range Input */
+.adjust-group input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 2px;
+  outline: none;
+  transition: background 0.3s;
+}
+
+.adjust-group input[type="range"]:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.adjust-group input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffffff;
+  cursor: pointer;
+  transition: transform 0.15s, background-color 0.15s;
+}
+
+#webcam-container.expanded .adjust-group input[type="range"]::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+}
+
+.adjust-group input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.25);
+  background: #c5a880; /* Elegant gold accent */
+}
+
+/* Style active state for adjust button */
+.webcam-btn.active {
+  background: #c5a880;
+  color: #ffffff;
+  border-color: #c5a880;
+}
+
+/* Webcam loading spinner overlay */
+.webcam-loader {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(18, 18, 20, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+  transform: scaleX(-1); /* Counteract parent mirror */
+}
+
+.webcam-loader.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.webcam-loader span {
+  font-family: var(--font-sans);
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+#webcam-container.expanded .webcam-loader span {
+  font-size: 0.85rem;
+}
+
+.loader-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+#webcam-container.expanded .loader-spinner {
+  width: 36px;
+  height: 36px;
+  border-width: 3px;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
