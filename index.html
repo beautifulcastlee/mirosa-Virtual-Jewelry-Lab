@@ -25,19 +25,30 @@
 
   <!-- Interactive Brand Logo (Click to Start) -->
   <div id="brand-container">
-    <img id="brand-logo-img" src="MAIN.jpg" class="unselectable" alt="Mirosa — Virtual Jewelry Lab">
+    <div class="brand-content">
+      <img id="brand-logo-img" src="MAIN.jpg" class="unselectable" alt="Mirosa — Virtual Jewelry Lab">
+    </div>
   </div>
 
-  <!-- Header Brand Text (Shown during customizing, hidden on landing) -->
+  <!-- Header Brand Text & Navigation (Shown during customizing, hidden on landing) -->
   <div id="header-brand-container" class="hidden">
-    <div id="header-logo" class="unselectable">MIROSA</div>
-    <div id="header-subtitle" class="unselectable">Virtual Jewelry Lab</div>
+    <div class="header-left-group">
+      <div class="header-logo-text">
+        <span id="header-logo" class="unselectable">MIROSA</span>
+        <span id="header-subtitle" class="unselectable">Virtual Jewelry Lab</span>
+      </div>
+    </div>
+    <div class="header-menu-group">
+      <button id="header-menu-gallery" class="header-nav-btn">GALLERY</button>
+      <a id="header-menu-instagram" class="header-nav-btn" href="https://www.instagram.com/mirosa.objarium/" target="_blank">INSTAGRAM</a>
+    </div>
   </div>
 
   <!-- Sleek Left Menu Panel (Hidden initially, fades in) -->
   <div id="left-menu-panel" class="hidden">
     <button id="btn-camera" class="menu-btn" title="Toggle Camera & Try On"><i data-lucide="video"></i></button>
     <button id="btn-reset" class="menu-btn" title="Reset Necklace"><i data-lucide="rotate-ccw"></i></button>
+    <button id="btn-left-save-gallery" class="menu-btn" title="Save to Gallery"><i data-lucide="save"></i></button>
     <button id="btn-download" class="menu-btn" title="Download Image"><i data-lucide="download"></i></button>
   </div>
 
@@ -76,22 +87,38 @@
   </div>
 
   <!-- Celebratory Glow / Info Overlay -->
-  <div id="completion-overlay" class="hidden">
+  <div id="completion-overlay">
     <div class="completion-message">
-      <h2 class="finished-title">
-        <span>F</span><span>i</span><span>n</span><span>i</span><span>s</span><span>h</span><span>e</span><span>d</span><span>!</span>
-      </h2>
       <div class="finished-buttons">
         <button id="btn-finished-reset" class="finished-btn" title="Restart Lab">
           <i data-lucide="rotate-ccw"></i>
         </button>
-        <button id="btn-finished-download" class="finished-btn" title="Download Necklace">
-          <i data-lucide="download"></i>
-        </button>
+        <div class="save-button-wrapper">
+          <button id="btn-finished-save-toggle" class="finished-btn" title="Save Necklace">
+            <i data-lucide="download"></i>
+          </button>
+          <div id="save-options-menu" class="save-options-menu hidden">
+            <button id="btn-save-gallery" class="save-option-btn">GALLERY</button>
+            <button id="btn-save-download" class="save-option-btn">DOWNLOAD</button>
+          </div>
+        </div>
         <button id="btn-finished-cam" class="finished-btn" title="AR Try On">
           <i data-lucide="video"></i>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Gallery Save Metadata Form (shown in-place on gallery save click) -->
+  <div id="gallery-save-form" class="gallery-save-form hidden">
+    <h3 class="form-title">EXHIBIT DESIGN</h3>
+    <div class="input-group">
+      <input type="text" id="input-necklace-title" placeholder="Necklace Title" maxlength="24" required>
+      <input type="text" id="input-designer-name" placeholder="Designer Name" maxlength="16" required>
+    </div>
+    <div class="form-buttons">
+      <button id="btn-form-cancel" class="form-btn cancel">CANCEL</button>
+      <button id="btn-form-confirm" class="form-btn confirm">SUBMIT</button>
     </div>
   </div>
 
@@ -102,5 +129,33 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
   <!-- Main Application Logic -->
   <script src="app.js"></script>
+
+  <!-- Gallery Overlay & Modal -->
+  <div id="gallery-overlay" class="hidden">
+    <div class="gallery-modal">
+      <div class="gallery-header">
+        <h2>MY GALLERY</h2>
+        <button id="btn-close-gallery" class="close-btn" title="Close Gallery">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="gallery-content">
+        <div id="gallery-grid" class="gallery-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gallery Lightbox Viewer Modal -->
+  <div id="gallery-lightbox" class="hidden">
+    <div class="lightbox-content">
+      <button id="btn-close-lightbox" class="lightbox-close-btn" title="Close Viewer">
+        <i data-lucide="x"></i>
+      </button>
+      <img id="lightbox-img" src="" alt="Zoomed Necklace Design">
+      <div id="lightbox-info">
+        <span id="lightbox-label"></span>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

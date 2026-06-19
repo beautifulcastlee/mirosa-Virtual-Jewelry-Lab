@@ -128,6 +128,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let isARLoading = false;
   
   let selectedSlotIndex = 0; // Top slot selected by default
+  let hoveredSlotIndex = null; // Track currently hovered empty slot
   const dialState = { angle: 0 };
   let targetDialIndex = 0;
   let dialBeads = [];
@@ -150,6 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let isWebcamExpanded = false;
   let necklaceRotationOffset = 0;
   let necklaceRadiusScale = { value: 1.0 };
+  let necklaceCenterYPercent = { value: 0.5 };
   let tryOnScaleMultiplier = 0.52;
   let tryOnYOffsetMultiplier = 0.35;
 
@@ -751,6 +753,7 @@ document.addEventListener('DOMContentLoaded', () => {
         lastClickTime = now;
         lastClickedSlotIdx = clickedSlotIdx;
         selectedSlotIndex = clickedSlotIdx;
+
       }
     }
 
@@ -762,9 +765,72 @@ document.addEventListener('DOMContentLoaded', () => {
     const clickX = e.clientX - rect.left;
     const clickY = e.clientY - rect.top;
 
-    canvas.style.cursor = 'default';
+    let isPointer = false;
+
+    // Detect if hovering over any empty slot
+    let newHoveredSlotIdx = null;
+    if (scene === 'customizing' || scene === 'completed') {
+      let minDistance = 24; // Interaction radius
+      slots.forEach((slot, idx) => {
+        if (!slot.bead) {
+          const dist = Math.hypot(clickX - slot.x, clickY - slot.y);
+          if (dist < minDistance) {
+            minDistance = dist;
+            newHoveredSlotIdx = idx;
+          }
+        }
+      });
+    }
+    hoveredSlotIndex = newHoveredSlotIdx;
+
+    if (hoveredSlotIndex !== null) {
+      isPointer = true;
+    }
+
+    // Check if hovering over the active center dial bead
+    if (scene === 'customizing' && !isPointer) {
+      const dTheta = 0.13;
+      const R_dial = H * 0.9;
+      const dialCenterX = W + R_dial - DIAL_OFFSET;
+      const dialCenterY = H / 2;
+      const activeBeadIndex = Math.max(0, Math.min(dialBeads.length - 1, Math.round(-dialState.angle / dTheta)));
+
+      const baseAngle = dialState.angle + activeBeadIndex * dTheta;
+      const gap = 0.08;
+      const k = 15;
+      const beadAngle = baseAngle + gap * Math.tanh(baseAngle * k);
+
+      const bx = dialCenterX - Math.cos(beadAngle) * R_dial;
+      const by = dialCenterY + Math.sin(beadAngle) * R_dial + dialTransition.y;
+
+      const dist = Math.hypot(clickX - bx, clickY - by);
+      if (dist < 40) {
+        isPointer = true;
+      }
+    }
+
+    // Check if hovering over physical beads on floor
+    if (world && !isPointer) {
+      const bodies = Composite.allBodies(world).filter(b => b.beadData && !b.isStatic);
+      for (let i = 0; i < bodies.length; i++) {
+        const body = bodies[i];
+        const dist = Math.hypot(clickX - body.position.x, clickY - body.position.y);
+        const radius = (body.beadData.size && body.beadData.size.radius) || 20;
+        if (dist < radius) {
+          isPointer = true;
+          break;
+        }
+      }
+    }
+
+    canvas.style.cursor = isPointer ? 'pointer' : 'default';
 
     handleInteractionMove(clickX, clickY);
+  });
+
+  canvas.addEventListener('mouseleave', () => {
+    hoveredSlotIndex = null;
+    canvas.style.cursor = 'default';
   });
 
   canvas.addEventListener('touchstart', (e) => {
@@ -848,6 +914,7 @@ document.addEventListener('DOMContentLoaded', () => {
           lastClickTime = now;
           lastClickedSlotIdx = clickedSlotIdx;
           selectedSlotIndex = clickedSlotIdx;
+
         }
       }
 
@@ -1102,7 +1169,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (baseRadius > 220) baseRadius = 220;
 
       const r = baseRadius * necklaceRadiusScale.value;
-      const centerY = H / 2;
+      const centerY = isDownloading ? H / 2 : H * necklaceCenterYPercent.value;
 
       slots.forEach((slot, i) => {
         const targetAngle = (i / SLOT_COUNT) * Math.PI * 2 - Math.PI / 2 + necklaceRotationOffset;
@@ -1121,6 +1188,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (baseRadius < 150) baseRadius = 150;
       if (baseRadius > 220) baseRadius = 220;
       const currentRadius = baseRadius * necklaceRadiusScale.value;
+      const centerY = isDownloading ? H / 2 : H * necklaceCenterYPercent.value;
 
       // Draw gold completion aura behind necklace
       if (scene === 'completed') {
@@ -1130,17 +1198,36 @@ document.addEventListener('DOMContentLoaded', () => {
         ctx.strokeStyle = 'rgba(197, 168, 128, 0.35)';
         ctx.lineWidth = 7;
         ctx.beginPath();
-        ctx.arc(W / 2, H / 2, currentRadius, 0, Math.PI * 2);
+        ctx.arc(W / 2, centerY, currentRadius, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+
+        // Render "finished!" directly below the bottom of the necklace loop
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#aaaaaa'; // Light grey color
+        ctx.font = "800 32px 'Inter', -apple-system, sans-serif"; // Previously used bold sans-serif
+        
+        // Add previously used letter-spacing (0.08em)
+        if ('letterSpacing' in ctx) {
+          ctx.letterSpacing = '2.5px';
+        }
+        
+        // Draw lowercase "finished!" under the bottom of the necklace loop
+        ctx.fillText("finished!", W / 2, centerY + currentRadius + 35);
         ctx.restore();
       }
     }
 
     // 3. Draw Slots
     if (scene !== 'landing') {
+      const allFilled = slots.every(s => s.bead !== null);
       slots.forEach((slot, i) => {
-        let isSelected = (scene === 'customizing' && i === selectedSlotIndex);
-        let targetScale = isSelected ? 1.3 : 1.0;
+        let isSelected = (scene === 'customizing' && i === selectedSlotIndex && !allFilled);
+        let isHovered = (scene === 'customizing' && i === hoveredSlotIndex && !allFilled);
+        
+        let targetScale = isSelected ? 1.3 : (isHovered ? 1.25 : 1.0);
         
         if (slot.visualScale === undefined) slot.visualScale = 1.0;
         slot.visualScale += (targetScale - slot.visualScale) * 0.15;
@@ -1148,7 +1235,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const currentScale = (50 / SLOT_COUNT) * slot.scale * slot.visualScale;
         if (!slot.bead) {
           ctx.save();
-          ctx.fillStyle = isSelected ? 'rgba(160, 160, 160, 0.85)' : 'rgba(215, 215, 215, 0.55)';
+          let fillColor = 'rgba(215, 215, 215, 0.55)';
+          if (isHovered || isSelected) {
+            fillColor = 'rgba(130, 130, 130, 0.95)';
+          }
+          ctx.fillStyle = fillColor;
           ctx.beginPath();
           const baseR = (scene === 'landing' || scene === 'transition') ? (slot.baseRadius || 10) : 8.5;
           const radius = baseR * currentScale;
@@ -1323,6 +1414,9 @@ document.addEventListener('DOMContentLoaded', () => {
       ease: 'power3.out',
       overwrite: 'auto'
     });
+
+    // Preload AR models asynchronously in the background as soon as customizing opens
+    initARTracking(true);
   }
 
   // --- Real-time Quantity UI Update ---
@@ -1336,122 +1430,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // --- Completion Check & Overlay ---
   function checkCompletion() {
-    const count = slots.filter(s => s.bead !== null).length;
-    const overlay = document.getElementById('completion-overlay');
-
-    if (count === SLOT_COUNT) {
-      scene = 'completed';
-
-      // Hide camera preview if active to clean up the finished screen
-      if (isCameraActive) {
-        toggleCameraMode();
-      }
-
-      // Fade out top header brand and left menu panel
-      document.getElementById('header-brand-container').classList.remove('visible');
-      document.getElementById('left-menu-panel').classList.add('completed-hide');
-
-      // Smoothly expand/inflate the completed necklace to center (value: 1.22)
-      gsap.killTweensOf(necklaceRadiusScale);
-      gsap.to(necklaceRadiusScale, {
-        value: 1.22,
-        duration: 0.8,
-        ease: 'back.out(1.2)',
-        overwrite: 'auto'
-      });
-
-      // Fade out physical beads on floor
-      const beadBodies = Composite.allBodies(world).filter(b => b.beadData && !b.isStatic);
-      beadBodies.forEach(body => {
-        body.opacity = 1.0;
-        gsap.to(body, {
-          opacity: 0,
-          duration: 0.8,
-          ease: 'power2.out',
-          onComplete: () => {
-            World.remove(world, body);
-          }
-        });
-      });
-
-      overlay.classList.remove('hidden');
-      if (typeof lucide !== 'undefined') {
-        lucide.createIcons();
-      }
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          overlay.classList.add('active');
-
-          // Kill any running animations on these elements to prevent overlapping triggers
-          gsap.killTweensOf(['.finished-title span', '.finished-btn']);
-
-          // Set initial state
-          gsap.set('.finished-title span', { opacity: 0, y: 30 });
-          gsap.set('.finished-btn', { opacity: 0, scale: 0 });
-
-          // 1. Finished! title: each letter slides up and fades in (delay: 0.4s)
-          gsap.to('.finished-title span', {
-            opacity: 1,
-            y: 0,
-            duration: 0.5,
-            stagger: 0.08,
-            ease: 'power2.out',
-            delay: 0.4
-          });
-
-          // 2. Buttons scale in with bounce in sequence (delay: 1.0s)
-          gsap.to('.finished-btn', {
-            opacity: 1,
-            scale: 1,
-            duration: 0.6,
-            stagger: 0.12,
-            ease: 'back.out(1.8)',
-            delay: 1.0
-          });
-        });
-      });
-    } else {
-      if (scene === 'completed') {
-        scene = 'customizing';
-      }
-
-      // Show top header brand and left menu panel again
-      document.getElementById('header-brand-container').classList.add('visible');
-      document.getElementById('left-menu-panel').classList.remove('completed-hide');
-
-      // Restore slots scale smoothly
-      gsap.killTweensOf(necklaceRadiusScale);
-      gsap.to(necklaceRadiusScale, {
-        value: 1.0,
-        duration: 0.5,
-        ease: 'power2.out',
-        overwrite: 'auto'
-      });
-
-      overlay.classList.remove('active');
-
-      // Fade out completion elements instantly
-      gsap.to('.finished-title span', {
-        opacity: 0,
-        y: 20,
-        duration: 0.3,
-        ease: 'power2.in',
-        overwrite: 'auto'
-      });
-      gsap.to('.finished-btn', {
-        opacity: 0,
-        scale: 0.8,
-        duration: 0.3,
-        ease: 'power2.in',
-        overwrite: 'auto'
-      });
-
-      setTimeout(() => {
-        if (scene !== 'completed') {
-          overlay.classList.add('hidden');
-        }
-      }, 1000);
-    }
+    // Disabled completion transitions as requested.
   }
 
   function resetNecklace() {
@@ -1468,6 +1447,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Reset slots scale value instantly
     gsap.killTweensOf(necklaceRadiusScale);
     necklaceRadiusScale.value = 1.0;
+    gsap.killTweensOf(necklaceCenterYPercent);
+    necklaceCenterYPercent.value = 0.5;
 
     updateCounter();
     checkCompletion();
@@ -1523,14 +1504,29 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  document.getElementById('btn-camera').addEventListener('click', toggleCameraMode);
-  document.getElementById('btn-reset').addEventListener('click', resetNecklace);
-  document.getElementById('btn-download').addEventListener('click', downloadNecklace);
-  document.getElementById('btn-finished-download').addEventListener('click', downloadNecklace);
-  document.getElementById('btn-finished-reset').addEventListener('click', resetFinished);
-  document.getElementById('btn-finished-cam').addEventListener('click', finishedCamTryOn);
-  document.getElementById('btn-webcam-expand').addEventListener('click', toggleWebcamExpand);
-  document.getElementById('btn-webcam-capture').addEventListener('click', captureARPhoto);
+  const btnCamera = document.getElementById('btn-camera');
+  if (btnCamera) btnCamera.addEventListener('click', toggleCameraMode);
+
+  const btnReset = document.getElementById('btn-reset');
+  if (btnReset) btnReset.addEventListener('click', resetNecklace);
+
+  const btnDownload = document.getElementById('btn-download');
+  if (btnDownload) btnDownload.addEventListener('click', downloadNecklace);
+
+  const btnFinishedDownload = document.getElementById('btn-finished-download');
+  if (btnFinishedDownload) btnFinishedDownload.addEventListener('click', downloadNecklace);
+
+  const btnFinishedReset = document.getElementById('btn-finished-reset');
+  if (btnFinishedReset) btnFinishedReset.addEventListener('click', resetFinished);
+
+  const btnFinishedCam = document.getElementById('btn-finished-cam');
+  if (btnFinishedCam) btnFinishedCam.addEventListener('click', finishedCamTryOn);
+
+  const btnWebcamExpand = document.getElementById('btn-webcam-expand');
+  if (btnWebcamExpand) btnWebcamExpand.addEventListener('click', toggleWebcamExpand);
+
+  const btnWebcamCapture = document.getElementById('btn-webcam-capture');
+  if (btnWebcamCapture) btnWebcamCapture.addEventListener('click', captureARPhoto);
 
   // Real-time Try-on Adjustments Event Listeners
   const btnWebcamAdjust = document.getElementById('btn-webcam-adjust');
@@ -1538,22 +1534,28 @@ document.addEventListener('DOMContentLoaded', () => {
   const sliderTryonScale = document.getElementById('slider-tryon-scale');
   const sliderTryonY = document.getElementById('slider-tryon-y');
 
-  btnWebcamAdjust.addEventListener('click', () => {
-    btnWebcamAdjust.classList.toggle('active');
-    webcamAdjustPanel.classList.toggle('active');
-    webcamAdjustPanel.classList.toggle('hidden');
-    if (typeof lucide !== 'undefined') {
-      lucide.createIcons();
-    }
-  });
+  if (btnWebcamAdjust && webcamAdjustPanel) {
+    btnWebcamAdjust.addEventListener('click', () => {
+      btnWebcamAdjust.classList.toggle('active');
+      webcamAdjustPanel.classList.toggle('active');
+      webcamAdjustPanel.classList.toggle('hidden');
+      if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+      }
+    });
+  }
 
-  sliderTryonScale.addEventListener('input', (e) => {
-    tryOnScaleMultiplier = parseFloat(e.target.value);
-  });
+  if (sliderTryonScale) {
+    sliderTryonScale.addEventListener('input', (e) => {
+      tryOnScaleMultiplier = parseFloat(e.target.value);
+    });
+  }
 
-  sliderTryonY.addEventListener('input', (e) => {
-    tryOnYOffsetMultiplier = parseFloat(e.target.value);
-  });
+  if (sliderTryonY) {
+    sliderTryonY.addEventListener('input', (e) => {
+      tryOnYOffsetMultiplier = parseFloat(e.target.value);
+    });
+  }
 
   // Adjust Try-on necklace size using mouse wheel over webcam canvas
   webcamCanvas.addEventListener('wheel', (e) => {
@@ -1569,13 +1571,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // --- Webcam Hand Tracking & AR Try On Controls ---
   // --- Webcam AR Try On Controls & Models Loader ---
-  async function initARTracking() {
+  async function initARTracking(isPreload = false) {
     if (faceLandmarker && poseLandmarker) return;
     if (isARLoading) return;
 
     isARLoading = true;
     const loader = document.getElementById('webcam-loader');
-    if (loader) loader.classList.add('active');
+    if (loader && !isPreload) loader.classList.add('active');
 
     try {
       const visionModule = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.mjs");
@@ -1606,7 +1608,9 @@ document.addEventListener('DOMContentLoaded', () => {
       console.log("AR models loaded successfully.");
     } catch (err) {
       console.error("Failed to load AR models:", err);
-      alert("AR 모델을 로드하지 못했습니다. 인터넷 연결 상태를 확인하고 다시 시도해주세요.");
+      if (!isPreload) {
+        alert("AR 모델을 로드하지 못했습니다. 인터넷 연결 상태를 확인하고 다시 시도해주세요.");
+      }
       isCameraActive = false;
       const btnCamera = document.getElementById('btn-camera');
       const webcamContainer = document.getElementById('webcam-container');
@@ -1632,7 +1636,6 @@ document.addEventListener('DOMContentLoaded', () => {
         webcamContainer.classList.add('visible');
       });
       document.getElementById('completion-overlay').classList.remove('active');
-      document.getElementById('completion-overlay').classList.add('hidden');
 
       resizeWebcamCanvas();
       await initARTracking();
@@ -1659,7 +1662,6 @@ document.addEventListener('DOMContentLoaded', () => {
         checkCompletion();
       } else {
         document.getElementById('completion-overlay').classList.remove('active');
-        document.getElementById('completion-overlay').classList.add('hidden');
       }
 
       if (btnWebcamAdjust && webcamAdjustPanel) {
@@ -1683,7 +1685,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       
       document.getElementById('completion-overlay').classList.remove('active');
-      document.getElementById('completion-overlay').classList.add('hidden');
 
       resizeWebcamCanvas();
       await initARTracking();
@@ -1885,9 +1886,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // 목걸이가 동그랗게 목을 감싸도록 세로 반경 지정
     const radiusV = radiusH * 0.68;
 
-    const faceScale = radiusH / tryOnScaleMultiplier;
-    // 비즈 각각의 크기를 큼직하게 연출하기 위해 스케일 보정값 상향 조정 (0.95)
-    const currentScale = (30 / SLOT_COUNT) * (faceScale / (Math.min(W, H) * 0.23)) * 0.58 * 0.95;
+    // Double try-on bead rendering scale dynamically linked to radiusH (base scale multiplier increased to 1.50).
+    const currentScale = (30 / SLOT_COUNT) * (radiusH / (Math.min(W, H) * 0.23)) * 1.50;
 
     const cosA = Math.cos(finalAngle);
     const sinA = Math.sin(finalAngle);
@@ -1918,6 +1918,13 @@ document.addEventListener('DOMContentLoaded', () => {
         continue;
       }
 
+      // Smoothly fade out beads as they approach the back edges of the neck to prevent sudden pops
+      let alpha = 1.0;
+      const fadeStart = 1.3;
+      if (Math.abs(diff) > fadeStart) {
+        alpha = Math.max(0, 1 - (Math.abs(diff) - fadeStart) / (angleHalfWidth - fadeStart));
+      }
+
       // 화면에서 제작한 비즈 위치와 미러링된 웹캠 비즈 위치가 1:1로 일치하도록 각도를 좌우 대칭 변환 (Math.PI - normAngle)
       const theta = Math.PI - normAngle;
 
@@ -1941,7 +1948,7 @@ document.addEventListener('DOMContentLoaded', () => {
         x: slotX,
         y: slotY,
         angle: slotAngle,
-        alpha: 1.0,
+        alpha: alpha,
         visible: true,
         slot: slots[i]
       });
@@ -1958,8 +1965,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    // 비즈들이 크고 예쁘게 표현되면서도 서로 겹치지 않게 하는 거리 임계값 (지름인 25.0 * currentScale 근처로 설정)
-    const overlapThreshold = 24.5 * currentScale;
+    // Calibrate spacing threshold to 19.2 * currentScale to allow tighter fitting and prevent gaps
+    const overlapThreshold = 19.2 * currentScale;
 
     if (points.length > 0) {
       // 1. 시계 방향 culling
@@ -2243,28 +2250,571 @@ document.addEventListener('DOMContentLoaded', () => {
   initSlots();
   animationLoop();
 
-  // For automated testing / verification
-  window.__fillAllSlotsForTesting = () => {
-    slots.forEach((slot, i) => {
-      slot.bead = {
-        type: 'image',
-        image: dialBeads[0].image,
-        color: '#ffffff',
-        size: { radius: 13 },
-        x: slot.x,
-        y: slot.y,
-        angle: slot.targetAngle,
-        scale: 1.0
-      };
-    });
-    updateCounter();
-    checkCompletion();
-  };
+  // --- Landing Menu Reveal & Toggle Transition ---
+  let brandMenuShown = false;
+  
+  function toggleBrandMenu() {
+    const brandContent = document.querySelector('.brand-content');
+    const menu = document.getElementById('landing-menu');
+    if (!brandContent || !menu) return;
+    
+    if (!brandMenuShown) {
+      // Open Menu: Slide brand content upwards smoothly with balanced power3.out deceleration
+      brandMenuShown = true;
+      gsap.to(brandContent, { 
+        y: -45, 
+        duration: 1.0, 
+        ease: 'power3.out',
+        onComplete: () => {
+          // Fade in links sequentially
+          menu.classList.remove('hidden');
+          gsap.killTweensOf('.landing-btn');
+          
+          gsap.fromTo('.landing-btn', 
+            { 
+              opacity: 0, 
+              y: 8
+            },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.8,
+              stagger: 0.15,
+              ease: 'power2.out'
+            }
+          );
+        }
+      });
+    } else {
+      // Close Menu: Slide brand content back to original center
+      brandMenuShown = false;
+      gsap.to(brandContent, { y: 0, duration: 0.8, ease: 'power3.out' });
+      
+      // Fade out links
+      gsap.killTweensOf('.landing-btn');
+      gsap.to('.landing-btn', {
+        opacity: 0,
+        y: 8,
+        duration: 0.5,
+        stagger: 0.08,
+        ease: 'power2.in',
+        onComplete: () => {
+          if (!brandMenuShown) {
+            menu.classList.add('hidden');
+          }
+        }
+      });
+    }
+  }
 
-  // Click listener for the fullscreen brand image container
-  document.getElementById('brand-container').addEventListener('click', () => {
-    if (scene === 'landing') {
-      startTransition();
+  // --- Workstation Back to Landing Flow ---
+  function backToLanding() {
+    if (isCameraActive) {
+      toggleCameraMode();
+    }
+    
+    // Close gallery window if open
+    closeGallery();
+    
+    resetNecklace();
+    scene = 'landing';
+    
+    // Reset logo position
+    const brandContent = document.querySelector('.brand-content');
+    if (brandContent) {
+      gsap.set(brandContent, { y: 0 });
+    }
+    
+    // Reset completed screen form state if backing out
+    const gallerySaveForm = document.getElementById('gallery-save-form');
+    const completionMessage = document.querySelector('.completion-message');
+    const completionOverlay = document.getElementById('completion-overlay');
+    if (completionOverlay) {
+      completionOverlay.classList.remove('active');
+    }
+    if (gallerySaveForm) {
+      gallerySaveForm.classList.remove('active');
+      gallerySaveForm.classList.add('hidden');
+      const titleInput = document.getElementById('input-necklace-title');
+      const creatorInput = document.getElementById('input-designer-name');
+      if (titleInput) titleInput.value = '';
+      if (creatorInput) creatorInput.value = '';
+    }
+    if (completionMessage) {
+      completionMessage.classList.remove('hidden');
+    }
+    
+    // Hide slots strictly in landing view
+    slots.forEach(slot => {
+      slot.scale = 0;
+    });
+    necklaceCenterYPercent.value = 0.5;
+    
+    // Hide Workstation layout controls
+    document.getElementById('header-brand-container').classList.remove('visible');
+    document.getElementById('left-menu-panel').classList.remove('visible');
+    
+    setTimeout(() => {
+      document.getElementById('header-brand-container').classList.add('hidden');
+      document.getElementById('left-menu-panel').classList.add('hidden');
+    }, 500);
+    
+    // Reveal Landing Page Brand container
+    const brandContainer = document.getElementById('brand-container');
+    if (brandContainer) {
+      brandContainer.classList.remove('fade-out');
+    }
+  }
+  // --- Gallery Implementation ---
+  function openGallery() {
+    const overlay = document.getElementById('gallery-overlay');
+    if (overlay) {
+      overlay.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        overlay.classList.add('active');
+      });
+      loadAndRenderGallery();
+    }
+  }
+
+  function closeGallery() {
+    const overlay = document.getElementById('gallery-overlay');
+    if (overlay) {
+      overlay.classList.remove('active');
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+      }, 500);
+    }
+  }
+
+  // --- Generate Zoomed-in Polaroid Crop Thumbnail ---
+  function generateNecklaceThumbnail(currentSlots) {
+    const width = 300;
+    const height = 400;
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = width;
+    tempCanvas.height = height;
+    const tempCtx = tempCanvas.getContext('2d');
+
+    // 1. Draw Solid Background (removed radial gradient)
+    tempCtx.fillStyle = '#ffffff';
+    tempCtx.fillRect(0, 0, width, height);
+
+    // 2. Draw gold completion aura behind necklace
+    const radius = width * 0.35; // Optimized zoomed radius for 300x400 size
+    const centerX = width / 2;
+    const centerY = height / 2;
+    
+    tempCtx.save();
+    tempCtx.shadowColor = 'rgba(197, 168, 128, 0.45)';
+    tempCtx.shadowBlur = 12;
+    tempCtx.strokeStyle = 'rgba(197, 168, 128, 0.28)';
+    tempCtx.lineWidth = 4;
+    tempCtx.beginPath();
+    tempCtx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    tempCtx.stroke();
+    tempCtx.restore();
+
+    // 3. Draw Beads
+    const count = currentSlots.length;
+    for (let i = 0; i < count; i++) {
+      const slot = currentSlots[i];
+      if (!slot || !slot.bead) continue;
+
+      const angle = (i / count) * Math.PI * 2 - Math.PI / 2 + necklaceRotationOffset;
+      const bx = centerX + Math.cos(angle) * radius;
+      const by = centerY + Math.sin(angle) * radius;
+      const targetAngle = angle + Math.PI;
+
+      tempCtx.save();
+      tempCtx.translate(bx, by);
+      tempCtx.rotate(targetAngle);
+
+      const beadData = slot.bead;
+      const type = beadData.type;
+      const color = beadData.color;
+
+      const r = 9.5; // Zoomed bead size for thumbnail clarity
+
+      let beadGrad;
+      if (type === 'image') {
+        const img = beadData.image;
+        if (img && img.complete && img.naturalWidth !== 0) {
+          const d = 22;
+          tempCtx.drawImage(img, -d / 2, -d / 2, d, d);
+        } else {
+          tempCtx.fillStyle = '#cccccc';
+          tempCtx.beginPath();
+          tempCtx.arc(0, 0, r, 0, Math.PI * 2);
+          tempCtx.fill();
+        }
+      } else if (type === 'circle') {
+        beadGrad = tempCtx.createRadialGradient(-r * 0.2, -r * 0.2, 1, 0, 0, r);
+        beadGrad.addColorStop(0, color.light);
+        beadGrad.addColorStop(0.35, color.base);
+        beadGrad.addColorStop(1, color.dark);
+
+        tempCtx.fillStyle = beadGrad;
+        tempCtx.beginPath();
+        tempCtx.arc(0, 0, r, 0, Math.PI * 2);
+        tempCtx.fill();
+
+        // Shiny glint
+        tempCtx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+        tempCtx.beginPath();
+        tempCtx.arc(-r * 0.3, -r * 0.3, r * 0.22, 0, Math.PI * 2);
+        tempCtx.fill();
+
+      } else if (type === 'square') {
+        const w = 18;
+        const h = 18;
+        beadGrad = tempCtx.createRadialGradient(-w * 0.1, -h * 0.1, 2, 0, 0, w * 0.75);
+        beadGrad.addColorStop(0, color.light);
+        beadGrad.addColorStop(0.35, color.base);
+        beadGrad.addColorStop(1, color.dark);
+
+        tempCtx.fillStyle = beadGrad;
+        tempCtx.beginPath();
+        tempCtx.roundRect(-w / 2, -h / 2, w, h, 4);
+        tempCtx.fill();
+
+        // Shiny glint
+        tempCtx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+        tempCtx.beginPath();
+        tempCtx.arc(-w * 0.22, -h * 0.22, w * 0.15, 0, Math.PI * 2);
+        tempCtx.fill();
+
+      } else if (type === 'capsule') {
+        const w = 26;
+        const h = 12;
+        beadGrad = tempCtx.createRadialGradient(-w * 0.1, 0, 2, 0, 0, w * 0.65);
+        beadGrad.addColorStop(0, color.light);
+        beadGrad.addColorStop(0.35, color.base);
+        beadGrad.addColorStop(1, color.dark);
+
+        tempCtx.fillStyle = beadGrad;
+        tempCtx.beginPath();
+        tempCtx.roundRect(-w / 2, -h / 2, w, h, h / 2);
+        tempCtx.fill();
+
+        // Oval glint
+        tempCtx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+        tempCtx.beginPath();
+        tempCtx.ellipse(-w * 0.22, -h * 0.15, w * 0.12, h * 0.15, Math.PI / 4, 0, Math.PI * 2);
+        tempCtx.fill();
+      }
+
+      tempCtx.restore();
+    }
+
+    return tempCanvas.toDataURL('image/png');
+  }
+
+  function saveNecklaceToGallery(title, creator) {
+    if (scene !== 'customizing' && scene !== 'completed') return;
+    
+    // Generate cropped zoomed-in base64 thumbnail of custom necklace
+    const imgData = generateNecklaceThumbnail(slots);
+    
+    const now = new Date();
+    const formattedDate = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    
+    const newItem = {
+      id: Date.now(),
+      image: imgData,
+      date: formattedDate,
+      title: title || 'Untitled Necklace',
+      creator: creator || 'Anonymous'
+    };
+    
+    let gallery = [];
+    try {
+      gallery = JSON.parse(localStorage.getItem('mirosa_gallery')) || [];
+    } catch(e) {
+      gallery = [];
+    }
+    
+    gallery.unshift(newItem);
+    localStorage.setItem('mirosa_gallery', JSON.stringify(gallery));
+  }
+
+  function loadAndRenderGallery() {
+    const grid = document.getElementById('gallery-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    
+    let userGallery = [];
+    try {
+      userGallery = JSON.parse(localStorage.getItem('mirosa_gallery')) || [];
+    } catch(e) {
+      userGallery = [];
+    }
+
+    if (userGallery.length === 0) {
+      grid.innerHTML = `
+        <div class="gallery-empty">
+          <i data-lucide="image-off" class="empty-icon"></i>
+          <p class="empty-msg">Your gallery is empty</p>
+          <p class="empty-sub">Create your first beautiful bead necklace and exhibit it here!</p>
+          <button class="gallery-start-btn" id="gallery-start-btn">START CREATING</button>
+        </div>
+      `;
+      
+      const startBtn = document.getElementById('gallery-start-btn');
+      if (startBtn) {
+        startBtn.addEventListener('click', () => {
+          closeGallery();
+          startTransition();
+        });
+      }
+    } else {
+      userGallery.forEach((item, index) => {
+        const card = document.createElement('div');
+        card.className = 'gallery-card';
+        card.innerHTML = `
+          <div class="gallery-card-img-wrapper">
+            <img src="${item.image}" alt="Mirosa Necklace Design">
+            <button class="gallery-card-delete" data-id="${item.id}" title="Delete Art">
+              <i data-lucide="trash-2"></i>
+            </button>
+          </div>
+          <div class="gallery-card-info">
+            <span class="gallery-card-label">${item.title || 'Untitled'}_${item.creator || 'Anonymous'}</span>
+          </div>
+        `;
+        
+        const delBtn = card.querySelector('.gallery-card-delete');
+        if (delBtn) {
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            deleteGalleryItem(item.id);
+          });
+        }
+
+        // Open zoom viewer on card click
+        card.addEventListener('click', () => {
+          openLightbox(item.image, item.title, item.creator);
+        });
+        
+        grid.appendChild(card);
+      });
+    }
+
+    if (typeof lucide !== 'undefined') {
+      lucide.createIcons();
+    }
+  }
+
+  function deleteGalleryItem(id) {
+    let gallery = [];
+    try {
+      gallery = JSON.parse(localStorage.getItem('mirosa_gallery')) || [];
+    } catch(e) {
+      gallery = [];
+    }
+    
+    gallery = gallery.filter(item => item.id !== id);
+    localStorage.setItem('mirosa_gallery', JSON.stringify(gallery));
+    
+    loadAndRenderGallery();
+  }
+
+  function openLightbox(imageSrc, title, creator) {
+    const lightbox = document.getElementById('gallery-lightbox');
+    const lightboxImg = document.getElementById('lightbox-img');
+    const lightboxLabel = document.getElementById('lightbox-label');
+    if (lightbox && lightboxImg && lightboxLabel) {
+      lightboxImg.src = imageSrc;
+      lightboxLabel.textContent = `${title || 'Untitled'}_${creator || 'Anonymous'}`;
+      lightbox.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        lightbox.classList.add('active');
+      });
+      if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+      }
+    }
+  }
+
+  function closeLightbox() {
+    const lightbox = document.getElementById('gallery-lightbox');
+    if (lightbox) {
+      lightbox.classList.remove('active');
+      setTimeout(() => {
+        lightbox.classList.add('hidden');
+      }, 400);
+    }
+  }
+
+  // Click listener for the brand logo image: Transition directly to customizing
+  const brandLogoImg = document.getElementById('brand-logo-img');
+  if (brandLogoImg) {
+    brandLogoImg.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (scene === 'landing') {
+        startTransition();
+      }
+    });
+  }
+
+  // Remove old landing menu button triggers and map header brand buttons
+  const headerMenuGallery = document.getElementById('header-menu-gallery');
+  if (headerMenuGallery) {
+    headerMenuGallery.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openGallery();
+    });
+  }
+
+  const btnCloseGallery = document.getElementById('btn-close-gallery');
+  if (btnCloseGallery) {
+    btnCloseGallery.addEventListener('click', closeGallery);
+  }
+
+  const btnFinishedSaveToggle = document.getElementById('btn-finished-save-toggle');
+  const saveOptionsMenu = document.getElementById('save-options-menu');
+  if (btnFinishedSaveToggle && saveOptionsMenu) {
+    btnFinishedSaveToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      saveOptionsMenu.classList.toggle('active');
+      saveOptionsMenu.classList.toggle('hidden');
+    });
+  }
+
+  // Click outside to close save option menu
+  window.addEventListener('click', () => {
+    if (saveOptionsMenu && saveOptionsMenu.classList.contains('active')) {
+      saveOptionsMenu.classList.remove('active');
+      saveOptionsMenu.classList.add('hidden');
     }
   });
+
+  const gallerySaveForm = document.getElementById('gallery-save-form');
+  const completionMessage = document.querySelector('.completion-message');
+
+  const btnLeftSaveGallery = document.getElementById('btn-left-save-gallery');
+  if (btnLeftSaveGallery && gallerySaveForm) {
+    btnLeftSaveGallery.addEventListener('click', (e) => {
+      e.stopPropagation();
+      gallerySaveForm.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        gallerySaveForm.classList.add('active');
+      });
+    });
+  }
+
+  const btnSaveGallery = document.getElementById('btn-save-gallery');
+
+  if (btnSaveGallery && gallerySaveForm && completionMessage) {
+    btnSaveGallery.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (saveOptionsMenu) {
+        saveOptionsMenu.classList.remove('active');
+        saveOptionsMenu.classList.add('hidden');
+      }
+      
+      // Animate form in place
+      completionMessage.classList.add('hidden');
+      gallerySaveForm.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        gallerySaveForm.classList.add('active');
+      });
+    });
+  }
+
+  const btnSaveDownload = document.getElementById('btn-save-download');
+  if (btnSaveDownload) {
+    btnSaveDownload.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (saveOptionsMenu) {
+        saveOptionsMenu.classList.remove('active');
+        saveOptionsMenu.classList.add('hidden');
+      }
+      downloadNecklace();
+    });
+  }
+
+  const btnFormCancel = document.getElementById('btn-form-cancel');
+  if (btnFormCancel && gallerySaveForm) {
+    btnFormCancel.addEventListener('click', () => {
+      gallerySaveForm.classList.remove('active');
+      setTimeout(() => {
+        gallerySaveForm.classList.add('hidden');
+        if (completionMessage && scene === 'completed') {
+          completionMessage.classList.remove('hidden');
+        }
+      }, 400);
+      
+      // Clear inputs
+      document.getElementById('input-necklace-title').value = '';
+      document.getElementById('input-designer-name').value = '';
+    });
+  }
+
+  const btnFormConfirm = document.getElementById('btn-form-confirm');
+  if (btnFormConfirm && gallerySaveForm) {
+    btnFormConfirm.addEventListener('click', () => {
+      const titleInput = document.getElementById('input-necklace-title');
+      const creatorInput = document.getElementById('input-designer-name');
+      const title = titleInput.value.trim();
+      const creator = creatorInput.value.trim();
+
+      if (!title || !creator) {
+        alert('목걸이 제목과 만든이 이름을 모두 입력해 주세요.');
+        return;
+      }
+
+      // Save to gallery
+      saveNecklaceToGallery(title, creator);
+
+      // Animate back
+      gallerySaveForm.classList.remove('active');
+      setTimeout(() => {
+        gallerySaveForm.classList.add('hidden');
+        if (completionMessage && scene === 'completed') {
+          completionMessage.classList.remove('hidden');
+        }
+        
+        // Visual bounce feedback on save button
+        const saveToggleBtn = document.getElementById('btn-left-save-gallery') || document.getElementById('btn-finished-save-toggle');
+        if (saveToggleBtn) {
+          saveToggleBtn.style.background = '#c5a880';
+          saveToggleBtn.style.borderColor = '#c5a880';
+          saveToggleBtn.style.color = '#ffffff';
+          setTimeout(() => {
+            saveToggleBtn.style.background = '';
+            saveToggleBtn.style.borderColor = '';
+            saveToggleBtn.style.color = '';
+          }, 1500);
+          gsap.fromTo(saveToggleBtn, 
+            { scale: 1.3 }, 
+            { scale: 1, duration: 0.4, ease: 'back.out(1.5)' }
+          );
+        }
+      }, 400);
+
+      // Clear inputs
+      titleInput.value = '';
+      creatorInput.value = '';
+    });
+  }
+
+  const headerLogo = document.getElementById('header-logo');
+  if (headerLogo) {
+    headerLogo.addEventListener('click', backToLanding);
+  }
+
+  // Gallery lightbox modal close click handlers
+  const btnCloseLightbox = document.getElementById('btn-close-lightbox');
+  if (btnCloseLightbox) {
+    btnCloseLightbox.addEventListener('click', closeLightbox);
+  }
+  const lightboxOverlay = document.getElementById('gallery-lightbox');
+  if (lightboxOverlay) {
+    lightboxOverlay.addEventListener('click', (e) => {
+      if (e.target === lightboxOverlay) {
+        closeLightbox();
+      }
+    });
+  }
 });
